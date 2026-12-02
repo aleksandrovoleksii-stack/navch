@@ -44,6 +44,7 @@ jobs:
                 docker pull "${image}@${digest}"
                 docker tag "${image}@${digest}" "$image"
               done
+              chmod a+w config/prometheus.yml
               sh tests/compose.sh "$stage" --profile monitoring up -d --build
             else
               sh tests/compose.sh "$stage" up -d --build
