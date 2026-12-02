@@ -28,17 +28,26 @@ jobs:
           install -d -m 0777 results results/checks
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          for stage in pr03 pr04; do
+          for stage in pr03 pr04 pr05; do
             if git show-ref --verify --quiet "refs/tags/$stage"; then
               continue
             fi
             printf '%s\n' "$stage" > STAGE
-            if [[ "$stage" == pr04 ]]; then
+            if [[ "$stage" != pr03 ]]; then
               read -r image digest < <(python3 -c 'import json; i = json.load(open("tests/images.lock.json"))["images"]["HAPROXY_IMAGE"]; print(i["reference"], i["digest"])')
               docker pull "${image}@${digest}"
               docker tag "${image}@${digest}" "$image"
             fi
-            sh tests/compose.sh "$stage" up -d --build
+            if [[ "$stage" == pr05 ]]; then
+              for key in PROMETHEUS_IMAGE BLACKBOX_IMAGE; do
+                read -r image digest < <(python3 -c 'import json, sys; i = json.load(open("tests/images.lock.json"))["images"][sys.argv[1]]; print(i["reference"], i["digest"])' "$key")
+                docker pull "${image}@${digest}"
+                docker tag "${image}@${digest}" "$image"
+              done
+              sh tests/compose.sh "$stage" --profile monitoring up -d --build
+            else
+              sh tests/compose.sh "$stage" up -d --build
+            fi
             sh tests/check.sh "$stage"
             python3 - "$stage" <<'PY'
           import json
@@ -59,4 +68,4 @@ jobs:
           done
       - name: Stop lab containers
         if: always()
-        run: sh tests/compose.sh pr04 down --remove-orphans
+        run: sh tests/compose.sh pr05 --profile monitoring down --remove-orphans
